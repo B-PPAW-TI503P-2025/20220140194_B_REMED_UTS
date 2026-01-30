@@ -1,67 +1,73 @@
-const { Book, BorrowLog } = require('../models');
+'use strict';
+const { Model } = require('sequelize');
 
-const borrowController = {
-  // --- FUNGSI 1: Untuk User Meminjam Buku ---
-  borrow: async (req, res) => {
-    const { bookId, latitude, longitude } = req.body;
-    const userId = req.headers['x-user-id'];
-
-    try {
-      // 1. Validasi Input Dasar
-      if (latitude === undefined || longitude === undefined) {
-        return res.status(400).json({ message: "Koordinat lokasi (lat/long) harus disertakan!" });
-      }
-
-      // 2. Cek apakah buku ada dan stok tersedia
-      const book = await Book.findByPk(bookId);
-      if (!book || book.stock <= 0) {
-        return res.status(400).json({ message: "Buku tidak tersedia atau stok habis" });
-      }
-
-      // 3. Proses Transaksi: Kurangi stok & simpan log
-      await book.decrement('stock');
-      const log = await BorrowLog.create({
-        userId,
-        bookId,
-        latitude,
-        longitude
+module.exports = (sequelize, DataTypes) => {
+  class BorrowLog extends Model {
+    /**
+     * Helper method for defining associations.
+     */
+    static associate(models) {
+      // RELASI 1: Menghubungkan log ke tabel Book
+      this.belongsTo(models.Book, { 
+        foreignKey: 'bookId',
+        onDelete: 'CASCADE' 
       });
 
-      res.json({ 
-        message: "Peminjaman Berhasil!", 
-        location: `Lokasi tercatat: ${latitude}, ${longitude}`,
-        data: log 
+      // RELASI 2: Menghubungkan log ke tabel User
+      // INI KUNCI UTAMA: Agar data 'User' (seperti Budi) bisa ditarik oleh Admin
+      this.belongsTo(models.User, { 
+        foreignKey: 'userId',
+        onDelete: 'CASCADE' 
       });
-
-    } catch (err) {
-      res.status(400).json({ 
-        message: "Gagal memproses peminjaman", 
-        error: err.errors ? err.errors.map(e => e.message) : err.message 
-      });
-    }
-  },
-
-  // --- FUNGSI 2: Untuk Admin Melihat Laporan ---
-  getSummary: async (req, res) => {
-    try {
-      // Mengambil data BorrowLog sambil menyertakan data Book (Eager Loading/Join)
-      const logs = await BorrowLog.findAll({
-        include: [{
-          model: Book,
-          attributes: ['title', 'author']
-        }],
-        order: [['createdAt', 'DESC']]
-      });
-
-      res.json({
-        message: "Laporan Peminjaman Berhasil Diambil",
-        total_transaksi: logs.length,
-        data: logs
-      });
-    } catch (err) {
-      res.status(500).json({ error: err.message });
     }
   }
-};
+  
+  BorrowLog.init({
+    userId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      references: {
+        model: 'Users', // Merujuk ke tabel Users
+        key: 'id'
+      },
+      validate: { 
+        notNull: { msg: "User ID wajib ada" } 
+      }
+    },
+    bookId: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      references: {
+        model: 'Books', // Merujuk ke tabel Books
+        key: 'id'
+      },
+      validate: {
+        notNull: { msg: "Book ID wajib ada" }
+      }
+    },
+    latitude: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      validate: {
+        isFloat: true,
+        min: -90,
+        max: 90
+      }
+    },
+    longitude: {
+      type: DataTypes.FLOAT,
+      allowNull: false,
+      validate: {
+        isFloat: true,
+        min: -180,
+        max: 180
+      }
+    },
+  }, {
+    sequelize,
+    modelName: 'BorrowLog',
+    tableName: 'BorrowLogs', // Konsistensi nama tabel
+  });
 
-module.exports = borrowController;
+  return BorrowLog;
+};

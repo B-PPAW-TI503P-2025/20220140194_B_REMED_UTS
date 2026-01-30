@@ -1,15 +1,25 @@
-// models/book.js
 'use strict';
 const { Model } = require('sequelize');
 
 module.exports = (sequelize, DataTypes) => {
-  class Book extends Model {}
+  class Book extends Model {
+    /**
+     * Helper method for defining associations.
+     * Bagian ini SANGAT PENTING agar fitur 'include' di controller tidak Error 500.
+     */
+    static associate(models) {
+      // Relasi: Satu buku bisa memiliki banyak riwayat peminjaman (BorrowLog)
+      // Foreign Key 'bookId' di tabel BorrowLog akan merujuk ke 'id' di tabel ini.
+      this.hasMany(models.BorrowLog, { foreignKey: 'bookId' });
+    }
+  }
+
   Book.init({
     title: {
       type: DataTypes.STRING,
-      allowNull: false, // Tidak boleh NULL di database
+      allowNull: false,
       validate: {
-        notEmpty: { msg: "Judul buku tidak boleh kosong" }, // Tidak boleh string kosong ""
+        notEmpty: { msg: "Judul buku tidak boleh kosong" },
       }
     },
     author: {
@@ -31,5 +41,6 @@ module.exports = (sequelize, DataTypes) => {
     sequelize,
     modelName: 'Book',
   });
+
   return Book;
 };
